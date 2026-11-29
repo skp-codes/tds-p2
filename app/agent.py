@@ -22,7 +22,10 @@ Rules:
 - Set a variable ANSWER to exactly what the question asks for (number, string, bool, list or dict).
   A number must be an int or float, never a string. Never answer with a value copied from the
   question itself (such as a cutoff) unless the question asks for exactly that.
-- Read the LINKS, MEDIA and LINKED PAGE sections: the data you need is usually there, not in the page text.
+- Read the LINKS, MEDIA, LINKED PAGE, AUDIO TRANSCRIPT and FILE PREVIEW sections: the data and the
+  real instructions are usually there, not in the page text.
+- ANSWER is only the value for the "answer" field. Never the whole JSON body with email, secret and url.
+- Always compute from the full data: download() files and load them; never guess.
   If the question asks for a JSON array or object with a given shape, ANSWER must have that shape.
 - Use render() for any web page you need to read, because pages often build their content with
   JavaScript and a plain download returns an empty shell. Use download() for data files.
@@ -70,7 +73,29 @@ def describe_page(page: dict) -> str:
             f"- <{m['tag']}> {m['src']}" for m in page["media"][:20])
     for sub in page.get("linked", []):
         out += f"\n\nLINKED PAGE {sub['url']} (already opened for you; its text after JavaScript ran):\n{sub['text'][:3000]}"
+    for t in page.get("transcripts", []):
+        out += f"\n\nAUDIO TRANSCRIPT of {t['src']} (already transcribed for you; follow its instructions):\n{t['text'][:3000]}"
+    for pv in page.get("previews", []):
+        out += f"\n\nFILE PREVIEW of {pv['url']} (first lines only; download() the full file to compute):\n{pv['text']}"
     return out
+
+
+AUDIO_EXT = (".mp3", ".wav", ".opus", ".ogg", ".m4a", ".webm", ".flac", ".aac")
+TEXT_EXT = (".csv", ".tsv", ".json", ".txt", ".md")
+
+
+def normalise_answer(answer):
+    """Fix the two mistakes models make on quiz pages: returning the whole JSON body
+    (email, secret, url, answer) instead of just the answer, and numbers as strings."""
+    if isinstance(answer, dict) and "answer" in answer and {"email", "secret", "url"} & set(answer):
+        answer = answer["answer"]
+    if isinstance(answer, str):
+        s = answer.strip()
+        if re.fullmatch(r"-?\d+", s):
+            return int(s)
+        if re.fullmatch(r"-?\d+\.\d+", s):
+            return float(s)
+    return answer
 
 
 def pages_to_open(page: dict, limit: int = 3) -> list[str]:
@@ -105,7 +130,8 @@ async def solve(question: str, files: dict, page: dict | None, deadline: float, 
         reply = await llm.chat(messages, timeout=min(60, max(10, left - 20)))
         code = extract_code(reply)
         result = await run_python(code, files, page, timeout=min(60, max(5, deadline - time.monotonic() - 5)))
-        log.append({"attempt": attempt, "ok": result["ok"], "error": result.get("error", "")[:500]})
+        log.append({"attempt": attempt, "ok": result["ok"], "error": result.get("error", "")[:500],
+                    "code": code[-1500:]})
         if result["ok"]:
             return result["answer"]
         # Keep only the latest failed attempt, so the conversation doesn't grow on every retry.

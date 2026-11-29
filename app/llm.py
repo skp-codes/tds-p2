@@ -34,6 +34,23 @@ async def chat(messages: list[dict], timeout: float = 60.0) -> str:
     raise RuntimeError(f"All LLM models failed: {last_error}")
 
 
+async def transcribe(data: bytes, filename: str) -> str:
+    """Speech to text through AI Pipe's OpenAI audio endpoint."""
+    if MOCK:
+        return "mock transcript: add up the numbers"
+    last = None
+    async with httpx.AsyncClient(timeout=120) as client:
+        for model in ("gpt-4o-mini-transcribe", "whisper-1"):
+            r = await client.post(f"{BASE_URL}/audio/transcriptions",
+                                  headers={"Authorization": f"Bearer {TOKEN}"},
+                                  data={"model": model}, files={"file": (filename, data)})
+            if r.status_code == 200:
+                return r.json().get("text", "")
+            last = f"{model}: HTTP {r.status_code}: {r.text[:300]}"
+            logging.getLogger("p2").warning("transcription failed: %s", last)
+    raise RuntimeError(f"Transcription failed: {last}")
+
+
 def _mock(messages: list[dict]) -> str:
     """Offline stand-in: writes code that answers the demo question in tests/sample."""
     text = json.dumps(messages)

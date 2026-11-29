@@ -99,6 +99,32 @@ async def solve_with_budget(question, files, page, started):
     return agent.to_json_safe(answer if answer is not None else "")
 
 
+async def add_transcripts_and_previews(client: httpx.AsyncClient, page: dict):
+    """Transcribe audio on the page and preview text data files, so the model sees them up front."""
+    from .llm import transcribe
+    page["transcripts"], page["previews"] = [], []
+    audio = [m["src"] for m in page.get("media", [])
+             if m["tag"] in ("audio", "source", "video") or m["src"].lower().split("?")[0].endswith(agent.AUDIO_EXT)]
+    audio += [h for h in page.get("links", []) if h.lower().split("?")[0].endswith(agent.AUDIO_EXT)]
+    for src in list(dict.fromkeys(audio))[:2]:
+        try:
+            r = await client.get(src, follow_redirects=True)
+            r.raise_for_status()
+            text = await transcribe(r.content, src.split("?")[0].rsplit("/", 1)[-1] or "audio.mp3")
+            page["transcripts"].append({"src": src, "text": text})
+        except Exception as e:
+            log.warning("could not transcribe %s: %s", src, e)
+    data_links = [h for h in page.get("links", []) if h.lower().split("?")[0].endswith(agent.TEXT_EXT)]
+    for href in list(dict.fromkeys(data_links))[:3]:
+        try:
+            r = await client.get(href, follow_redirects=True)
+            r.raise_for_status()
+            lines = r.text.splitlines()
+            page["previews"].append({"url": href, "text": "\n".join(lines[:15]) + f"\n... ({len(lines)} lines in total)"})
+        except Exception as e:
+            log.warning("could not preview %s: %s", href, e)
+
+
 async def run_quiz(body: dict, started: float):
     url, email, secret = body["url"], body.get("email"), body.get("secret")
     async with httpx.AsyncClient(timeout=30) as client:
@@ -118,10 +144,16 @@ async def run_quiz(body: dict, started: float):
                     page["linked"].append({"url": sub["url"], "text": sub["text"]})
                 except Exception as e:
                     log.warning("could not open linked page %s: %s", sub_url, e)
-            log.info("quiz page %s text=%r links=%s media=%s linked=%s", url, page["text"][:1500],
-                     [a["href"] for a in page.get("anchors", [])][:10], page.get("media", [])[:5],
-                     [s["url"] for s in page["linked"]])
-            answer = await solve_with_budget(page["text"], {}, page, t0)
+            await add_transcripts_and_previews(client, page)
+            log.info("quiz page %s text=%r links=%s media=%s", url, page["text"][:1500],
+                     [a["href"] for a in page.get("anchors", [])][:10], page.get("media", [])[:5])
+            for s in page["linked"]:
+                log.info("linked page %s text=%r", s["url"], s["text"][:500])
+            for t in page["transcripts"]:
+                log.info("transcript of %s = %r", t["src"], t["text"][:500])
+            for pv in page["previews"]:
+                log.info("preview of %s = %r", pv["url"], pv["text"][:300])
+            answer = agent.normalise_answer(await solve_with_budget(page["text"], {}, page, t0))
             log.info("answer for %s = %r", url, str(answer)[:300])
             if not submit:
                 log.warning("no submit URL found on %s", url)
