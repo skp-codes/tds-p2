@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+python-multipart
+httpx
+playwright
+pandas
+numpy
+duckdb
+matplotlib
+scipy
+scikit-learn
+beautifulsoup4

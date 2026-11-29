@@ -1,0 +1,5 @@
+Answer with a JSON array of 4 elements:
+1. How many rows are in data.csv?
+2. Which name has the highest value?
+3. What is the mean of value, rounded to 3 decimals?
+4. Draw a scatterplot of id vs value with a dotted red regression line, as a base64 PNG data URI under 100,000 bytes.
