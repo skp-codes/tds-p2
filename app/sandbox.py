@@ -27,6 +27,34 @@ PRELUDE = textwrap.dedent('''
                 return uri
         return uri
 
+    def absolute(url):
+        from urllib.parse import urljoin
+        return urljoin(PAGE["url"], url) if PAGE else url
+
+    def render(url, timeout_ms=30000):
+        """Open a page in a headless browser so its JavaScript runs; return url, text, html, links."""
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=["--no-sandbox"])
+            try:
+                page = browser.new_page()
+                page.goto(absolute(url), wait_until="networkidle", timeout=timeout_ms)
+                return {"url": page.url, "text": page.inner_text("body"), "html": page.content(),
+                        "links": page.eval_on_selector_all("a[href]", "els => els.map(e => e.href)")}
+            finally:
+                browser.close()
+
+    def download(url, name=None):
+        """Download a file next to the script and return its local path."""
+        import httpx
+        url = absolute(url)
+        name = name or (url.split("?")[0].rstrip("/").split("/")[-1] or "download.bin")
+        r = httpx.get(url, follow_redirects=True, timeout=60)
+        r.raise_for_status()
+        with open(name, "wb") as f:
+            f.write(r.content)
+        return os.path.abspath(name)
+
     def plot_scatter(df, x, y, title=None):
         """Scatterplot with a dotted red regression line and labelled axes."""
         import matplotlib

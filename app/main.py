@@ -114,7 +114,8 @@ async def run_quiz(body: dict, started: float):
             if not submit:
                 log.warning("no submit URL found on %s", url)
                 return
-            r = await client.post(submit, json={"email": email, "secret": secret, "url": url, "answer": answer})
+            r = await client.post(submit, json={"email": email, "secret": secret, "url": url,
+                                                "answer": agent.submittable(answer)})
             try:
                 reply = r.json()
             except Exception:

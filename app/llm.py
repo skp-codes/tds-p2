@@ -1,5 +1,6 @@
 """LLM access through AI Pipe (OpenAI-compatible), with a fallback model and a mock mode."""
 import json
+import logging
 import os
 
 import httpx
@@ -23,10 +24,13 @@ async def chat(messages: list[dict], timeout: float = 60.0) -> str:
                     headers={"Authorization": f"Bearer {TOKEN}"},
                     json={"model": model, "messages": messages, "temperature": 0},
                 )
-                r.raise_for_status()
+                if r.status_code != 200:
+                    # Keep the provider's own explanation; a bare status code hides the cause.
+                    raise RuntimeError(f"{model}: HTTP {r.status_code}: {r.text[:300]}")
                 return r.json()["choices"][0]["message"]["content"]
             except Exception as e:  # try the next model
                 last_error = e
+                logging.getLogger("p2").warning("LLM call failed: %s", e)
     raise RuntimeError(f"All LLM models failed: {last_error}")
 
 

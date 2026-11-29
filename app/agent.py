@@ -12,11 +12,18 @@ Available in the script:
 - PAGE: dict with keys url, text, html, links for a rendered web page (or None)
 - png_data_uri(fig, max_bytes=100000) -> base64 PNG data URI under the size limit
 - plot_scatter(df, x, y, title=None) -> data URI of a scatterplot with a dotted red regression line
-Libraries: pandas, numpy, duckdb, httpx, bs4, matplotlib, scipy, sklearn (import what you use).
+- render(url) -> dict(url, text, html, links) of a page after its JavaScript runs (headless browser)
+- download(url, name=None) -> local path of a downloaded file (CSV, PDF, audio, etc.)
+- absolute(url) -> url resolved against the current page's address
+Libraries: pandas, numpy, duckdb, httpx, bs4, matplotlib, scipy, sklearn, pypdf (import what you use).
 Rules:
 - Set a variable ANSWER to exactly what the question asks for (number, string, bool, list or dict).
   If the question asks for a JSON array or object with a given shape, ANSWER must have that shape.
-- Fetch any URLs you need yourself with httpx (follow_redirects=True). Don't print large data.
+- Use render() for any web page you need to read, because pages often build their content with
+  JavaScript and a plain download returns an empty shell. Use download() for data files.
+- Links on the page may be relative: pass them through absolute() first.
+- NEVER submit, POST or send the answer anywhere. Only compute ANSWER; the app submits it.
+- Don't print large data.
 - Return only the script in one ```python block. No explanation."""
 
 CODE_RE = re.compile(r"```(?:python)?\s*\n(.*?)```", re.S)
@@ -57,9 +64,11 @@ async def solve(question: str, files: dict, page: dict | None, deadline: float, 
         log.append({"attempt": attempt, "ok": result["ok"], "error": result.get("error", "")[:500]})
         if result["ok"]:
             return result["answer"]
-        messages += [
+        # Keep only the latest failed attempt, so the conversation doesn't grow on every retry.
+        messages = messages[:2] + [
             {"role": "assistant", "content": reply},
-            {"role": "user", "content": f"The script failed:\n{result['error']}\nFix it and return the full script."},
+            {"role": "user", "content": f"The script failed (attempt {attempt}):\n{result['error'][-1500:]}\n"
+                                        "Fix it and return the full script."},
         ]
     return None
 
@@ -71,6 +80,13 @@ def find_submit_url(page: dict) -> str | None:
         if "submit" in url.lower():
             return url.rstrip(".,;")
     return None
+
+
+def submittable(answer):
+    """Quiz servers reject a blank answer as 'missing', which can stop the chain. Send a placeholder instead."""
+    if answer is None or (isinstance(answer, str) and not answer.strip()):
+        return "unknown"
+    return answer
 
 
 def to_json_safe(answer):
