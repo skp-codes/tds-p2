@@ -110,7 +110,17 @@ async def run_quiz(body: dict, started: float):
                 log.warning("render failed for %s: %s", url, e)
                 return
             submit = agent.find_submit_url(page)
-            log.info("quiz page %s text=%r", url, page["text"][:1500])
+            # Open the pages the question points to, so the model sees their content directly.
+            page["linked"] = []
+            for sub_url in agent.pages_to_open(page):
+                try:
+                    sub = await asyncio.wait_for(render(sub_url, timeout_ms=15000), timeout=20)
+                    page["linked"].append({"url": sub["url"], "text": sub["text"]})
+                except Exception as e:
+                    log.warning("could not open linked page %s: %s", sub_url, e)
+            log.info("quiz page %s text=%r links=%s media=%s linked=%s", url, page["text"][:1500],
+                     [a["href"] for a in page.get("anchors", [])][:10], page.get("media", [])[:5],
+                     [s["url"] for s in page["linked"]])
             answer = await solve_with_budget(page["text"], {}, page, t0)
             log.info("answer for %s = %r", url, str(answer)[:300])
             if not submit:
