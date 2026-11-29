@@ -15,6 +15,8 @@ Available in the script:
 - render(url) -> dict(url, text, html, links) of a page after its JavaScript runs (headless browser)
 - download(url, name=None) -> local path of a downloaded file (CSV, PDF, audio, etc.)
 - absolute(url) -> url resolved against the current page's address
+- transcribe(path) -> text spoken in an audio file (use it for any audio: mp3, wav, opus, m4a)
+- ask_llm(prompt) -> an LLM's text reply, e.g. to interpret messy text or extract a value
 Libraries: pandas, numpy, duckdb, httpx, bs4, matplotlib, scipy, sklearn, pypdf (import what you use).
 Rules:
 - Set a variable ANSWER to exactly what the question asks for (number, string, bool, list or dict).

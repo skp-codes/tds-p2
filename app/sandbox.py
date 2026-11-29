@@ -27,6 +27,44 @@ PRELUDE = textwrap.dedent('''
                 return uri
         return uri
 
+    # The app submits answers itself. Block scripts from POSTing to submit endpoints,
+    # because quiz pages tell the reader to "POST your answer to .../submit" and models obey.
+    import httpx as _httpx
+    _orig_post = _httpx.post
+    def _guarded_post(url, *a, **k):
+        if "submit" in str(url).lower():
+            raise RuntimeError("Do not submit. Only set ANSWER; the app submits it for you.")
+        return _orig_post(url, *a, **k)
+    _httpx.post = _guarded_post
+    _orig_client_post = _httpx.Client.post
+    def _guarded_client_post(self, url, *a, **k):
+        if "submit" in str(url).lower():
+            raise RuntimeError("Do not submit. Only set ANSWER; the app submits it for you.")
+        return _orig_client_post(self, url, *a, **k)
+    _httpx.Client.post = _guarded_client_post
+
+    _LLM = os.environ.get("LLM_BASE_URL", "https://aipipe.org/openai/v1")
+    _HDR = {"Authorization": "Bearer " + os.environ.get("AIPIPE_TOKEN", "")}
+
+    def ask_llm(prompt, model="gpt-4.1-mini"):
+        """Ask the LLM a question from inside the script (e.g. to interpret text). Returns text."""
+        r = _orig_post(_LLM + "/chat/completions", headers=_HDR, timeout=60,
+                       json={"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0})
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"]
+
+    def transcribe(path):
+        """Speech to text for an audio file, through AI Pipe's OpenAI audio endpoint."""
+        last = None
+        for model in ("gpt-4o-mini-transcribe", "whisper-1"):
+            with open(path, "rb") as f:
+                r = _orig_post(_LLM + "/audio/transcriptions", headers=_HDR, timeout=120,
+                               data={"model": model}, files={"file": (os.path.basename(path), f)})
+            if r.status_code == 200:
+                return r.json().get("text", "")
+            last = f"{model}: HTTP {r.status_code} {r.text[:200]}"
+        raise RuntimeError("Transcription failed: " + str(last))
+
     def absolute(url):
         from urllib.parse import urljoin
         return urljoin(PAGE["url"], url) if PAGE else url

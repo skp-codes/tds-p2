@@ -110,7 +110,9 @@ async def run_quiz(body: dict, started: float):
                 log.warning("render failed for %s: %s", url, e)
                 return
             submit = agent.find_submit_url(page)
+            log.info("quiz page %s text=%r", url, page["text"][:1500])
             answer = await solve_with_budget(page["text"], {}, page, t0)
+            log.info("answer for %s = %r", url, str(answer)[:300])
             if not submit:
                 log.warning("no submit URL found on %s", url)
                 return
