@@ -98,7 +98,10 @@ async def compose_answer(task_text, context):
 def looks_like_task(text):
     if not text:
         return False
-    return bool(re.search(r"reply to this message|/answer|submit to|your answer|marks?\b|task\b", text, re.I))
+    # Require a real submission cue, so the bot's verdicts ("Correct…") and chatter
+    # aren't mistaken for new tasks.
+    return bool(re.search(r"reply to this message|/answer\b|send /|submit to|within \d+\s*(?:minute|min|hour)",
+                          text, re.I))
 
 
 async def handle_task(client, event, source):
