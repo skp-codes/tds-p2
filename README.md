@@ -68,3 +68,19 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8000/api/ -H "
 4. Your endpoint is `https://<username>-<space-name>.hf.space/api/`.
 
 Free Spaces sleep after about 48 hours without traffic. Open the URL the day before any evaluation.
+
+## Telegram agent (works while you sleep)
+
+`app/worker.py` logs in as you (a Telethon userbot) and, for tasks from @tdsiitmbot and your
+P2 group, works out an answer with the P2 solver, replies, watches for the bot's verdict and
+retries. It starts automatically with the web app (`@app.on_event("startup")`), so on an
+always-on Hugging Face Space it keeps running after you close your laptop. Every action is
+copied to your Telegram Saved Messages.
+
+Set these as **Space secrets** (never commit them): `TG_API_ID`, `TG_API_HASH`, `TG_SESSION`,
+`TG_P2_GROUP` (and optionally `TG_BOT`, default `tdsiitmbot`). Get the id/hash from
+my.telegram.org, and make `TG_SESSION` by running `python gen_session.py` on your own machine.
+
+It deliberately does NOT auto-answer tasks that need you — splitting marks, confirming your
+identity, signing in, anything about money or personal info — it pings your Saved Messages
+instead. Test it any time with `/test_agent` to the bot.

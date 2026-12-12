@@ -166,3 +166,22 @@ async def run_quiz(body: dict, started: float):
                 reply = {}
             log.info("submitted %s -> %s", url, json.dumps(reply)[:500])
             url = reply.get("url")
+
+# --- Telegram worker (starts on boot so it runs on the always-on Space) ---
+from . import worker as _worker
+_tg_client = None
+
+async def _tg_boot():
+    global _tg_client
+    try:
+        _tg_client = await asyncio.wait_for(_worker.start(), timeout=60)
+    except Exception as e:
+        log.warning("Telegram worker did not start: %s", e)
+
+@app.on_event("startup")
+async def _start_tg():
+    asyncio.create_task(_tg_boot())   # fire-and-forget: never blocks the web server
+
+@app.get("/agent")
+async def agent_status():
+    return {"telegram_connected": bool(_tg_client and _tg_client.is_connected())}
