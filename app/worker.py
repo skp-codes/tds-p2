@@ -36,10 +36,18 @@ MIN_DELAY, MAX_DELAY = 4, 12                      # human-like pause before repl
 
 # Tasks the worker must NOT answer on its own — they need your judgement or carry risk.
 HUMAN_ONLY = re.compile(
-    r"split the marks|who gets how much|decide who|discuss in your group|negotiat|"
+    r"split[\- ]?marks|split the marks|who gets how much|decide who|discuss in your group|negotiat|"
     r"confirm (it'?s )?you|sign in|log in|password|one.?time code|\botp\b|verification code|"
     r"\bpay\b|payment|transfer|upi|bank|card number|send money|personal (info|information)|"
     r"phone number|home address",
+    re.I)
+
+# The bot's OWN receipts, status lines and prompts — never a task. Acting on these caused the
+# agent to reply to "Answer recorded…" messages and overwrite a split. Skip them outright.
+IGNORE = re.compile(
+    r"answer recorded|guess recorded|recorded:|not yet a valid split|\bvalid split\b|"
+    r"your answer is unchanged|add a reason after the mark|back to games|"
+    r"\d+\s+(?:changes?|tries?)\s+left|marks are awarded|awarded after the deadline",
     re.I)
 
 VERDICT_GOOD = re.compile(r"\b(correct|accepted|well done|passed|full marks|nicely done|that'?s right)\b", re.I)
@@ -106,6 +114,8 @@ def looks_like_task(text):
 
 async def handle_task(client, event, source):
     text = event.raw_text or ""
+    if IGNORE.search(text):
+        return  # the bot's own receipt / status / verdict — not a task
     if not looks_like_task(text):
         return
     if HUMAN_ONLY.search(text):
